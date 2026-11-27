@@ -1,9 +1,9 @@
 /** 类型申明 */
-import {
+import type {
   Action as ReduxAction, Store, Reducer, UnknownAction
 } from 'redux';
-import { Action, SagaMiddleware } from 'redux-saga';
-import { PutEffect, SelectEffect } from 'redux-saga/effects';
+import type { Action, SagaMiddleware } from 'redux-saga';
+import type { PutEffect, SelectEffect } from 'redux-saga/effects';
 
 /** payload action类型 */
 export interface PayloadAction extends UnknownAction, ReduxAction<string> {

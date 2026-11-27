@@ -1,6 +1,6 @@
 /** 默认reducer */
-import { Reducer } from 'redux';
-import { PayloadAction } from './typeDeclare';
+import type { Reducer } from 'redux';
+import type { PayloadAction } from './typeDeclare.js';
 
 const saveState: Reducer<any, PayloadAction> = (state: any, action: PayloadAction) => {
   if (!action.payload) {

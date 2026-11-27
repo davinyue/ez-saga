@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import ezSagaHmr from '../src/vite/index';
+import ezSagaHmr from '../src/vite/index.ts';
 
 export default defineConfig({
   plugins: [

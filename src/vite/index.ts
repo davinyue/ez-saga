@@ -1,9 +1,9 @@
-import { Plugin } from 'vite';
+import type { Plugin } from 'vite';
 import MagicString from 'magic-string';
 
 /**
  * ez-saga Vite 插件
- * 
+ *
  * 自动为 ez-saga model 文件注入 HMR 代码。
  * 约定：
  * 1. Model 文件必须使用 export default 导出对象

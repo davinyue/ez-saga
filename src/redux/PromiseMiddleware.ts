@@ -1,5 +1,5 @@
-import { Dispatch, Middleware, MiddlewareAPI, Action, UnknownAction } from 'redux';
-import { RegistedModel } from './typeDeclare';
+import type { Dispatch, Middleware, MiddlewareAPI, Action } from 'redux';
+import type { RegistedModel } from './typeDeclare.js';
 
 /**
  * 判断是否为标准Action
@@ -8,7 +8,7 @@ function isAction(action: unknown): action is Action<string> {
   return typeof action === 'object' && action !== null && 'type' in action;
 }
 
-/** 
+/**
  * 创建中间层
  * @param registedModel 已注册model
  */
@@ -27,7 +27,7 @@ function createPromiseMiddleware<D extends Dispatch>(registedModel: RegistedMode
     return false;
   }
 
-  return (api: MiddlewareAPI<D, any>) => (next: (action: unknown) => any) => (action: unknown) => {
+  return (_api: MiddlewareAPI<D, any>) => (next: (action: unknown) => any) => (action: unknown) => {
     if (isAction(action) && isEffect(action.type)) {
       return new Promise((resolve, reject) => {
         next({

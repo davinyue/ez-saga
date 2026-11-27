@@ -1,10 +1,10 @@
 import { configureStore, createSlice, combineReducers } from '@reduxjs/toolkit';
-import createSagaMiddleware, { SagaMiddleware, Task } from 'redux-saga';
+import createSagaMiddleware, { type SagaMiddleware, type Task } from 'redux-saga';
 import { call, put, select, takeEvery, putResolve } from 'redux-saga/effects';
-import { Reducer, Action, Store } from 'redux';
-import { ReduxModel, ReduxApp, RegistedModel, ReduxSagaModel, EffectTool, PayloadAction, Effect } from './typeDeclare';
-import saveState from './defaultReducer';
-import createPromiseMiddleware from './PromiseMiddleware';
+import type { Reducer, Action, Store } from 'redux';
+import type { ReduxModel, ReduxApp, RegistedModel, ReduxSagaModel, EffectTool, PayloadAction, Effect } from './typeDeclare.js';
+import saveState from './defaultReducer.js';
+import createPromiseMiddleware from './PromiseMiddleware.js';
 
 // 提取公共的 Effect 工具对象，避免在循环中重复创建
 const opFun: EffectTool = { call, put, putResolve, select };
@@ -34,7 +34,7 @@ function* handleEffect(
   }
 }
 
-/** 
+/**
  * 获取注册model函数
  */
 function getRegistModelFunc(

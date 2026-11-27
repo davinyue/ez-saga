@@ -2,20 +2,23 @@
   "compilerOptions": {
     "target": "esnext",
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "importHelpers": true,
     "jsx": "react-jsx",
     "esModuleInterop": true,
     "sourceMap": true,
-    "baseUrl": "./",
     "noImplicitAny": false,
     "strict": true,
     "paths": {
       "@/*": [
-        "src/*"
+        "./src/*"
       ]
     },
+    "types": [
+      "node"
+    ],
+    "rootDir": "src",
     "declaration": true,
     "outDir": "lib",
     "allowSyntheticDefaultImports": true,

@@ -1,4 +1,4 @@
-import { Compiler } from 'webpack';
+import type { Compiler } from 'webpack';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 
 /**
  * ez-saga Webpack Plugin (Webpack 5+)
- * 
+ *
  * 自动配置 ez-saga-loader，实现 Model 热更新。
  */
 export default class EzSagaWebpackPlugin {
