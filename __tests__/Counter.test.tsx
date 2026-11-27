@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import ezSaga from '../src/index';
-import counterModel, { modelName } from './counterModel';
+import counterModel from './counterModel';
 import Counter from './Counter';
 
 describe('Counter Component', () => {
@@ -92,13 +92,18 @@ describe('Counter Component', () => {
         await user.click(asyncIncrementBtn);
 
         // 应该立即显示 loading 状态
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        expect(screen.getByTestId('loading-status')).toHaveTextContent('加载中...');
+        await waitFor(() => {
+            expect(screen.getByTestId('loading-status')).toHaveTextContent('加载中...');
+        });
 
         // 等待异步操作完成
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        expect(screen.getByTestId('counter-value')).toHaveTextContent('当前计数: 1');
-        expect(screen.getByTestId('loading-status')).toHaveTextContent('就绪');
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('counter-value')).toHaveTextContent('当前计数: 1');
+                expect(screen.getByTestId('loading-status')).toHaveTextContent('就绪');
+            },
+            { timeout: 2000 }
+        );
     });
 
     it('多次操作应该正确累积', async () => {
