@@ -65,6 +65,24 @@ export interface RegistedModel {
   [key: string]: ReduxModel
 }
 
+/** 顶层 Loading 状态结构 */
+export interface LoadingState {
+  /** 任意 model 的任意 effect 正在执行 */
+  global: boolean;
+  /** 各 model 级 loading 状态，key 为 model.name */
+  models: Record<string, boolean>;
+  /** 各 effect 级 loading 状态，key 为 `${model.name}/${effectName}` */
+  effects: Record<string, boolean>;
+}
+
+/** createApp 配置选项 */
+export interface CreateAppOptions {
+  /** 顶层 loading slice 的命名空间，默认 'loading' */
+  loadingNamespace?: string;
+  /** 是否向下兼容继续同步更新 state[modelName].loading，默认 true */
+  legacyModelLoading?: boolean;
+}
+
 /** app */
 export interface ReduxApp {
   store: Store<any, ReduxAction>,

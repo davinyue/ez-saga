@@ -19,7 +19,7 @@
 
 - **集中式 Model 架构**：将 `state`、`reducers`、`effects` 定义在同一个对象中，通过 `app.regist(model)` 动态注册，底层自动通过 Redux Toolkit 的 `createSlice`、`combineReducers` 和 `store.replaceReducer` 挂载，并自动为每个 effect 启动 `takeEvery` 监听。
 - **内置 `saveState` Reducer**：注册 Model 时会自动注入默认的 `saveState` reducer（若 Model 未自定义），支持直接将 `payload` 浅合并到当前模块状态，免去大量重复的字段更新 reducer。
-- **自动 `loading` 状态管理**：每次触发 `effect` 时，框架会在执行前自动派发 `${modelName}/saveState` 将 `loading` 设为 `true`，执行完成后自动设为 `false`。
+- **细粒度自动 `loading` 状态管理**：内置顶层 `loading` Slice（`state.loading`），通过引用计数自动维护全局（`global`）、Model 级（`models[modelName]`）与具体 Effect 级（`effects['modelName/effectName']`）三级布尔状态，并在异常或 HMR 取消时自动复位；同时默认向下兼容原有 `state[modelName].loading` 同步更新。
 - **Promise 化 `dispatch`**：内置 `PromiseMiddleware`，当 `dispatch` 一个 `effect` Action（`modelName/effectName`）时会返回 `Promise`，可直接 `await` 获取该 effect 的返回值。
 - **灵活的 Effect 写法**：`effects` 同时支持 Generator 函数（配合 `{ call, put, putResolve, select }` 工具）以及普通异步函数（`async/await` / 返回 `Promise`）。
 - **内置 Vite & Webpack 5 HMR 插件**：开发期间修改 Model 文件时自动取消旧 Saga 任务、热替换 Reducer 并重启 Effects，无需刷新页面。
@@ -186,12 +186,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 ```tsx
 import { useDispatch, useSelector } from 'react-redux';
+import type { LoadingState } from 'ez-saga';
 import { modelName, type CounterState } from './models/counterModel';
+
+interface RootState {
+  loading: LoadingState;
+  [modelName]: CounterState;
+}
 
 export default function Counter() {
   const dispatch = useDispatch();
-  const { count, loading } = useSelector(
-    (state: Record<string, CounterState>) => state[modelName]
+  const count = useSelector((state: RootState) => state[modelName].count);
+  // 精准订阅具体 effect 的 loading 状态（也支持 state.loading.models[modelName] 与 state.loading.global）
+  const asyncIncrementLoading = useSelector(
+    (state: RootState) => state.loading.effects[`${modelName}/asyncIncrement`]
   );
 
   const handleAsyncIncrement = async () => {
@@ -206,7 +214,7 @@ export default function Counter() {
   return (
     <div>
       <div>当前计数: {count}</div>
-      <div>状态: {loading ? '加载中...' : '就绪'}</div>
+      <div>状态: {asyncIncrementLoading ? '加载中...' : '就绪'}</div>
 
       <button onClick={() => dispatch({ type: `${modelName}/increment` })}>
         增加 +1
@@ -217,7 +225,7 @@ export default function Counter() {
       <button onClick={() => dispatch({ type: `${modelName}/reset` })}>
         重置
       </button>
-      <button onClick={handleAsyncIncrement} disabled={loading}>
+      <button onClick={handleAsyncIncrement} disabled={asyncIncrementLoading}>
         异步增加 +2
       </button>
     </div>
@@ -334,15 +342,32 @@ module.exports = {
 
 ## API 参考
 
-### `ezSaga.createApp(): ReduxApp`
+### `ezSaga.createApp(options?: CreateAppOptions): ReduxApp`
 
-创建一个新的 `ez-saga` 应用实例，返回对象包含：
+创建一个新的 `ez-saga` 应用实例。可选参数 `options`：
+
+| 参数 | 类型 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `loadingNamespace` | `string` | `'loading'` | 顶层 `loading` Slice 在 Store 中的命名空间；业务 Model 的 `name` 不可与之重名 |
+| `legacyModelLoading` | `boolean` | `true` | 是否向下兼容继续同步派发 `${modelName}/saveState({ loading })` 更新 `state[modelName].loading` |
+
+返回对象包含：
 
 | 属性 | 类型 | 说明 |
 | :--- | :--- | :--- |
 | `store` | `Store` | 基于 Redux Toolkit `configureStore` 创建的 Store 实例（非生产环境默认启用 Redux DevTools） |
 | `sagaMiddleware` | `SagaMiddleware` | 内部创建的 Redux-Saga 中间件实例 |
 | `regist` | `(model: ReduxModel) => void` | 动态注册 Model 的方法 |
+
+### `LoadingState`
+
+顶层 `state[loadingNamespace]` 的数据结构：
+
+| 字段 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `global` | `boolean` | 任意 Model 的任意 Effect 正在执行时为 `true` |
+| `models` | `Record<string, boolean>` | 各 Model 级 loading 状态，key 为 `model.name` |
+| `effects` | `Record<string, boolean>` | 各 Effect 级 loading 状态，key 为 `${model.name}/${effectName}` |
 
 ### `ReduxModel`
 
@@ -368,8 +393,11 @@ module.exports = {
 
 - **Action 命名规范**：派发 Reducer 或 Effect 统一使用 `type: '${modelName}/${methodName}'`。
 - **内置 `saveState`**：直接派发 `{ type: '${modelName}/saveState', payload: { ... } }` 即可浅合并更新对应 Model 的状态；如果 `payload` 为空则返回原状态。
-- **自动 `loading`**：调用任意 `effect` 时会自动派发 `loading: true`，正常结束后派发 `loading: false`。如果业务需要在 `effect` 异常时也能正确复位，建议在 `effect` 内部自行 `try / catch` 处理错误。
-- **导出的 TypeScript 类型**：`ez-saga` 根入口导出 `PayloadAction`、`EffectTool`、`Effect`、`ModelReducer`、`ModelEffect`、`ReduxModel`、`ReduxApp`、`Dispatch`、`Action`。
+- **细粒度自动 `loading` 与向下兼容**：
+  - `createApp()` 自动挂载顶层 `loading` Slice（默认 `state.loading`），按引用计数维护 `global`、`models[modelName]` 和 `effects['modelName/effectName']`，并发触发多个或同一 `effect` 时不会相互提前覆盖；
+  - 无论 `effect` 正常完成、抛出异常还是被 HMR 取消，均会在 `finally` 中安全复位 loading 状态；当 `effect` 抛错时，`dispatch` 返回的 `Promise` 会正确 `reject`；
+  - 默认 `legacyModelLoading: true` 会同时在 Model 级状态切换时同步派发 `${modelName}/saveState({ loading })` 以保持向下兼容；若新项目仅使用 `state.loading`，可配置 `createApp({ legacyModelLoading: false })` 关闭。
+- **导出的 TypeScript 类型**：`ez-saga` 根入口导出 `PayloadAction`、`EffectTool`、`Effect`、`ModelReducer`、`ModelEffect`、`ReduxModel`、`ReduxApp`、`LoadingState`、`CreateAppOptions`、`Dispatch`、`Action`。
 
 ## 本地开发命令
 
