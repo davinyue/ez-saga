@@ -1,10 +1,10 @@
 # ez-saga
 
-`ez-saga` 是一个基于 `@reduxjs/toolkit`、`redux` 和 `redux-saga` 封装的轻量级状态管理库，借鉴了 `dva` 的 Model 组织模式，让 Redux + Redux-Saga 的日常开发更简洁、直观、易维护。
+`ez-saga` 是一个基于 `@reduxjs/toolkit`、`redux` 和 `redux-saga` 封装的轻量级状态管理库，采用 **Elm 风格的模块化单向数据流（Flux / MVU 变体）** 并借鉴 `dva` 的集中式 Model 组织模式，让 Redux + Redux-Saga 的日常开发更简洁、直观、易维护。
 
 ## 为什么选择 ez-saga？
 
-在传统的 Redux + Redux-Saga 项目中，开发者往往需要在多个目录之间来回维护 Action Types、Action Creators、Reducers 以及 Saga Watchers，样板代码繁琐。`ez-saga` 将同一业务领域的状态与逻辑聚合在一个 **Model** 中，并提供自动注册、内置状态合并、自动 `loading`、Promise 化 `dispatch` 以及现代构建工具热更新（HMR）支持。
+在传统的 Redux + Redux-Saga 项目中，开发者往往需要在多个目录之间来回维护 Action Types、Action Creators、Reducers 以及 Saga Watchers，样板代码繁琐。`ez-saga` 将同一业务模块的状态与逻辑聚合在一个 **Model** 中，并提供自动注册、内置状态合并、自动 `loading`、Promise 化 `dispatch` 以及现代构建工具热更新（HMR）支持。
 
 | 特性 | ez-saga | dva | 原生 Redux + Saga |
 | :--- | :--- | :--- | :--- |
@@ -24,6 +24,80 @@
 - **灵活的 Effect 写法**：`effects` 同时支持 Generator 函数（配合 `{ call, put, putResolve, select }` 工具）以及普通异步函数（`async/await` / 返回 `Promise`）。
 - **内置 Vite & Webpack 5 HMR 插件**：开发期间修改 Model 文件时自动取消旧 Saga 任务、热替换 Reducer 并重启 Effects，无需刷新页面。
 - **现代工程支持**：默认开启开发环境 Redux DevTools，输出标准 ESM 与完整 `.d.ts` 类型声明。
+
+## 架构设计与数据流向
+
+### 设计模式
+
+`ez-saga` 的整体设计可概括为 **Elm 风格的模块化单向数据流架构（Elm-style Flux / MVU 变体）**，按架构维度拆解由以下标准模式组合而成：
+
+| 架构维度 | 对应模式 | 在 `ez-saga` 中的体现 |
+| :--- | :--- | :--- |
+| **整体交互架构** | **MVU（Model-View-Update） / Flux 单向数据流** | `state`（Model）→ `UI`（View）→ `dispatch` → `reducers`（Update）→ 新 `state` |
+| **模块组织模式** | **Ducks 模式 / Feature Slice（特性切片）** | 按业务功能纵向聚合 `name`、`state`、`reducers`、`effects` 于单个 `Model` 文件，取代按技术角色分散的目录结构 |
+| **副作用编排模式** | **Saga / Process Manager（流程管理器）** | `effects` 基于 `redux-saga` 的 `takeEvery` 监听 Action，集中编排异步调用（`call`）、状态读取（`select`）、自动 `loading` 与状态回写（`put`） |
+| **业务逻辑风格** | **事务脚本（Transaction Script）+ 不可变状态容器** | 每个 `effect` 按过程式步骤完成业务用例，最终由纯函数 Reducer 生成新的不可变 State |
+
+> **与 DDD 领域模型的边界说明**：这里的 `Model` 是面向应用层的**状态容器与用例编排模块**（类似 Application Service + ViewModel），而非 DDD 中的充血领域模型（Domain Model）。对于常规中后台或交互型前端业务，直接使用 `ez-saga` 的 Model 组织逻辑即可保持高开发效率；若业务包含复杂领域规则（如复杂计价、审批流状态机等），建议将纯领域逻辑抽离到框架无关的 Domain 层，由 `ez-saga` 的 `effects` 负责用例编排、`state`/`reducers` 负责向视图输出只读状态投影。
+
+### 数据流向
+
+与 `dva` 一致，`ez-saga` 遵循清晰的单向数据流：所有状态变更都始于视图层或业务逻辑发出的 `dispatch(action)`，经中间件按同步/异步分流后，最终统一由纯函数 Reducer 更新 `Redux Store`，并驱动视图自动重渲染。
+
+```mermaid
+flowchart TB
+    UI["视图层 View<br/>React 组件 / 页面交互"]
+    MW["中间件层 Middleware<br/>PromiseMiddleware · SagaMiddleware"]
+    Reducers["Model Reducers（同步更新）<br/>自定义 Reducers + 内置 saveState"]
+    Effects["Effects（异步副作用）<br/>Generator / async 函数<br/>call · put · putResolve · select"]
+    Loading["自动 Loading 管理<br/>LoadingTracker · loadingReducer"]
+    Server[("外部服务 / API<br/>接口请求 · 异步任务")]
+    Store[("Redux Store（State）<br/>state[modelName] · state.loading")]
+
+    UI -->|"1. dispatch(action)<br/>type: 'model/method'"| MW
+    MW -->|"2a. 同步 Action<br/>匹配 Reducer"| Reducers
+    MW -->|"2b. 异步 Action<br/>匹配 Effect（takeEvery）"| Effects
+
+    Effects -->|"4. put / putResolve<br/>触发 Reducer 或 saveState"| Reducers
+    Effects -->|"自动引用计数<br/>开始 / 结束 / 异常复位"| Loading
+    Effects <-->|"3. call 调用异步服务"| Server
+    Effects -.->|"Promise 结果回传<br/>resolve(返回值) / reject(错误)"| UI
+
+    Reducers -->|"5. 纯函数计算新状态"| Store
+    Loading -->|"更新 global / models / effects"| Store
+    Store -->|"6. useSelector / connect<br/>驱动视图自动更新"| UI
+    Store -.->|"select 读取当前状态"| Effects
+
+    classDef view fill:#e8f4fd,stroke:#1677ff,stroke-width:2px,color:#0f172a
+    classDef mw fill:#f3e8ff,stroke:#7c3aed,stroke-width:1.5px,color:#1e1b4b
+    classDef effect fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#431407
+    classDef reducer fill:#ecfdf5,stroke:#059669,stroke-width:2px,color:#064e3b
+    classDef server fill:#f1f5f9,stroke:#64748b,stroke-width:1.5px,stroke-dasharray:5 5,color:#1e293b
+    classDef loading fill:#fefce8,stroke:#ca8a04,stroke-width:1.5px,color:#422006
+    classDef store fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#1e1b4b
+
+    class UI view
+    class MW mw
+    class Effects effect
+    class Reducers reducer
+    class Server server
+    class Loading loading
+    class Store store
+```
+
+### 流转步骤说明
+
+1. **视图触发 Action**：组件交互调用 `dispatch({ type: '${modelName}/${methodName}', payload })`。
+2. **中间件拦截与分流**：
+   - **同步路径（Reducer）**：匹配 Model `reducers`（含自动注入的 `saveState`）的 Action 直接进入 Reducer 同步计算新状态。
+   - **异步路径（Effect）**：`PromiseMiddleware` 识别到已注册的 Effect 后会立即返回一个 `Promise` 给调用方（支持 `await dispatch(...)`），随后由 `SagaMiddleware` 通过 `takeEvery` 触发对应 Effect。
+3. **异步副作用与自动 Loading**：
+   - Effect 执行前，内置 `LoadingTracker` 通过引用计数自动更新顶层 `state.loading`（`global`、`models[modelName]`、`effects['modelName/effectName']`），并默认兼容同步 `state[modelName].loading`。
+   - Effect 内可通过 `call`（或 `async/await`）调用外部异步接口，通过 `select` 读取当前 Store 状态。
+   - 无论 Effect 正常结束、抛出异常还是被 HMR 取消，`finally` 均会自动安全复位对应的 loading 状态，并将返回值 `resolve`（或异常 `reject`）回传给 `dispatch` 返回的 `Promise`。
+4. **回写状态（`put` / `putResolve`）**：Effect 获取异步结果后，通过 `put` 或 `putResolve` 派发同步 Action（如自定义 Reducer 或内置 `${modelName}/saveState`）交给 Reducer 处理。
+5. **纯函数更新 Store**：各 Model 经 Redux Toolkit `createSlice` 生成的 Reducer 与内置 `loadingReducer` 共同产出新的不可变状态并写入 `Redux Store`。
+6. **视图自动重渲染**：组件通过 `useSelector` 或 `connect` 订阅 `state[modelName]` 与 `state.loading`，状态变化后自动更新视图，形成完整闭环。
 
 ## 环境要求、依赖限制与安装
 
